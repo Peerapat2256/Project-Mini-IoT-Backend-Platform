@@ -27,4 +27,6 @@ export class QueryDeviceDto {
     @IsOptional()
     @IsString()
     deviceType?: string;
+
+
 }

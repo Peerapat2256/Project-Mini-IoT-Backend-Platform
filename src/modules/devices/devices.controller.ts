@@ -14,6 +14,7 @@ import { DevicesService } from './devices.service';
 import { CreateDeviceDto } from './dto/create-device.dto';
 import { UpdateDeviceDto } from './dto/update-device.dto';
 import { QueryDeviceDto } from './dto/query-device.dto';
+import { QueryTelemetryHistoryDto } from './dto/query-telemetry-history.dto';
 
 @ApiTags('Devices')
 @Controller('devices')
@@ -52,4 +53,19 @@ export class DevicesController {
     remove(@Param('id', ParseUUIDPipe) id: string) {
         return this.devicesService.remove(id);
     }
+
+    @Get(':id/telemetry/latest')
+    @ApiOperation({ summary: 'Get latest telemetry from ThingsBoard' })
+    getLatestTelemetry(@Param('id', ParseUUIDPipe) id: string) {
+        return this.devicesService.getLatestTelemetry(id);
+    }
+    @Get(':id/telemetry/history')
+    @ApiOperation({ summary: 'Get telemetry history from ThingsBoard' })
+    getTelemetryHistory(
+        @Param('id', ParseUUIDPipe) id: string,
+        @Query() query: QueryTelemetryHistoryDto,
+    ) {
+        return this.devicesService.getTelemetryHistory(id, query);
+    }
+
 }

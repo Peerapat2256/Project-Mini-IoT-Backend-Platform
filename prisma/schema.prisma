@@ -20,6 +20,7 @@ model Device {
   deviceCode  String   @unique @map("device_code")
   deviceType  String   @map("device_type")
   description String?
+   thingsboardDeviceId String?  @map("thingsboard_device_id")
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz()
 

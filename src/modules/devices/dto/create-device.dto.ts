@@ -21,4 +21,12 @@ export class CreateDeviceDto {
     @IsString()
     @IsOptional()
     description?: string;
+
+    @ApiPropertyOptional({
+        example: '784f394c-42b6-435a-983c-b7beff2784f9',
+        description: 'ThingsBoard Device UUID',
+    })
+    @IsString()
+    @IsOptional()
+    thingsboardDeviceId?: string;
 }

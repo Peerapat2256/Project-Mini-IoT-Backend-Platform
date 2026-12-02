@@ -1,4 +1,5 @@
 import {
+    BadRequestException,
     ConflictException,
     Injectable,
     NotFoundException,
@@ -8,10 +9,18 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { CreateDeviceDto } from './dto/create-device.dto';
 import { UpdateDeviceDto } from './dto/update-device.dto';
 import { QueryDeviceDto } from './dto/query-device.dto';
+import { ThingsboardModule } from '../../core/thingsboard/thingsboard.module';
+import { ThingsboardService } from '../../core/thingsboard/thingsboard.service';
+import { QueryTelemetryHistoryDto } from './dto/query-telemetry-history.dto';
+
+// import { QueryTelemetryHistoryDto } from './dto/query-telemetry-history.dto';
 
 @Injectable()
 export class DevicesService {
-    constructor(private readonly prisma: PrismaService) { }
+    constructor(
+        private readonly prisma: PrismaService,
+        private readonly thingsboardService: ThingsboardService,
+    ) { }
 
     async findAll(query: QueryDeviceDto) {
         const { page = 1, limit = 10, search, deviceType } = query;
@@ -97,4 +106,76 @@ export class DevicesService {
         await this.prisma.device.delete({ where: { id } });
         return { message: 'Device deleted successfully', id };
     }
+
+    async getLatestTelemetry(id: string) {
+        const device = await this.findOne(id);
+        if (!device.thingsboardDeviceId) {
+            throw new BadRequestException(
+                `Device "${device.deviceCode}" is not linked to a ThingsBoard device`,
+            );
+        }
+
+        const raw = await this.thingsboardService.getLatestTelemetry(
+            device.thingsboardDeviceId,
+        );
+
+        // แปลง { temperature: [{ ts, value: 32.5 }] } -> { temperature: 32.5 }
+        const telemetry: Record<string, string | number | boolean | null> = {};
+        for (const [key, points] of Object.entries(raw)) {
+            if (points.length > 0) {
+                telemetry[key] = points[0].value;
+            }
+        }
+
+        return {
+            deviceCode: device.deviceCode,
+            telemetry,
+            source: 'thingsboard',
+        };
+    }
+
+    async getTelemetryHistory(id: string, query: QueryTelemetryHistoryDto) {
+        const device = await this.findOne(id);
+        if (!device.thingsboardDeviceId) {
+            throw new BadRequestException(
+                `Device "${device.deviceCode}" is not linked to a ThingsBoard device`,
+            );
+        }
+
+        const endTs = query.endTs ?? Date.now();
+        const startTs = query.startTs ?? endTs - 24 * 60 * 60 * 1000; // ย้อนหลัง 24 ชม.
+        const limit = query.limit ?? 100;
+
+        let keys = query.keys;
+        if (!keys) {
+            const allKeys = await this.thingsboardService.getTelemetryKeys(
+                device.thingsboardDeviceId,
+            );
+            if (allKeys.length === 0) {
+                return {
+                    deviceCode: device.deviceCode,
+                    range: { startTs, endTs },
+                    telemetry: {},
+                    source: 'thingsboard',
+                };
+            }
+            keys = allKeys.join(',');
+        }
+
+        const telemetry = await this.thingsboardService.getTelemetryHistory(
+            device.thingsboardDeviceId,
+            keys,
+            startTs,
+            endTs,
+            limit,
+        );
+
+        return {
+            deviceCode: device.deviceCode,
+            range: { startTs, endTs },
+            telemetry,
+            source: 'thingsboard',
+        };
+    }
+
 }

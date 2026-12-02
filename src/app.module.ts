@@ -5,6 +5,7 @@ import { AppService } from './app.service';
 import { HealthModule } from './modules/health/health.module';
 import { DevicesModule } from './modules/devices/devices.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { ThingsboardModule } from './core/thingsboard/thingsboard.module';
 
 @Module({
   imports: [
@@ -15,6 +16,7 @@ import { PrismaModule } from './prisma/prisma.module';
     HealthModule,
     DevicesModule,
     PrismaModule,
+    ThingsboardModule,
   ],
   controllers: [AppController],
   providers: [AppService],
