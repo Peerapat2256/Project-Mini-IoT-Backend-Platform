@@ -3,90 +3,98 @@ import {
     Injectable,
     NotFoundException,
 } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from '../../prisma/prisma.service';
 import { CreateDeviceDto } from './dto/create-device.dto';
 import { UpdateDeviceDto } from './dto/update-device.dto';
-
-export interface Device {
-    id: string;
-    name: string;
-    deviceCode: string;
-    deviceType: string;
-    description: string | null;
-    createdAt: Date;
-    updatedAt: Date;
-}
+import { QueryDeviceDto } from './dto/query-device.dto';
 
 @Injectable()
 export class DevicesService {
-    // เก็บข้อมูลชั่วคราวใน Memory (Phase 2 จะเปลี่ยนเป็น Prisma + Supabase)
-    private devices: Device[] = [];
+    constructor(private readonly prisma: PrismaService) { }
 
-    findAll(): Device[] {
-        return this.devices;
+    async findAll(query: QueryDeviceDto) {
+        const { page = 1, limit = 10, search, deviceType } = query;
+        const skip = (page - 1) * limit;
+
+        const where: Prisma.DeviceWhereInput = {};
+        if (search) {
+            where.name = { contains: search, mode: 'insensitive' };
+        }
+        if (deviceType) {
+            where.deviceType = deviceType;
+        }
+
+        const [data, total] = await Promise.all([
+            this.prisma.device.findMany({
+                where,
+                skip,
+                take: limit,
+                orderBy: { createdAt: 'desc' },
+            }),
+            this.prisma.device.count({ where }),
+        ]);
+
+        return {
+            data,
+            meta: {
+                total,
+                page,
+                limit,
+                totalPages: Math.ceil(total / limit),
+            },
+        };
     }
 
-    findOne(id: string): Device {
-        const device = this.devices.find((d) => d.id === id);
+    async findOne(id: string) {
+        const device = await this.prisma.device.findUnique({ where: { id } });
         if (!device) {
             throw new NotFoundException(`Device with ID "${id}" not found`);
         }
         return device;
     }
 
-    create(createDeviceDto: CreateDeviceDto): Device {
-        const exists = this.devices.some(
-            (d) => d.deviceCode === createDeviceDto.deviceCode,
-        );
-        if (exists) {
+    async create(createDeviceDto: CreateDeviceDto) {
+        const existing = await this.prisma.device.findUnique({
+            where: { deviceCode: createDeviceDto.deviceCode },
+        });
+        if (existing) {
             throw new ConflictException(
                 `Device with code "${createDeviceDto.deviceCode}" already exists`,
             );
         }
 
-        const now = new Date();
-        const newDevice: Device = {
-            id: randomUUID(),
-            name: createDeviceDto.name,
-            deviceCode: createDeviceDto.deviceCode,
-            deviceType: createDeviceDto.deviceType,
-            description: createDeviceDto.description ?? null,
-            createdAt: now,
-            updatedAt: now,
-        };
-
-        this.devices.push(newDevice);
-        return newDevice;
+        return this.prisma.device.create({
+            data: createDeviceDto,
+        });
     }
 
-    update(id: string, updateDeviceDto: UpdateDeviceDto): Device {
-        const device = this.findOne(id); // ถ้าไม่เจอจะโยน 404 ให้เลย
+    async update(id: string, updateDeviceDto: UpdateDeviceDto) {
+        const device = await this.findOne(id);
 
         if (
             updateDeviceDto.deviceCode &&
             updateDeviceDto.deviceCode !== device.deviceCode
         ) {
-            const codeExists = this.devices.some(
-                (d) => d.deviceCode === updateDeviceDto.deviceCode && d.id !== id,
-            );
-            if (codeExists) {
+            const existing = await this.prisma.device.findUnique({
+                where: { deviceCode: updateDeviceDto.deviceCode },
+            });
+            if (existing) {
                 throw new ConflictException(
                     `Device with code "${updateDeviceDto.deviceCode}" already exists`,
                 );
             }
         }
 
-        Object.assign(device, updateDeviceDto, { updatedAt: new Date() });
-        return device;
+        return this.prisma.device.update({
+            where: { id },
+            data: updateDeviceDto,
+        });
     }
 
-    remove(id: string): { message: string; id: string } {
-        const index = this.devices.findIndex((d) => d.id === id);
-        if (index === -1) {
-            throw new NotFoundException(`Device with ID "${id}" not found`);
-        }
-
-        this.devices.splice(index, 1);
+    async remove(id: string) {
+        await this.findOne(id);
+        await this.prisma.device.delete({ where: { id } });
         return { message: 'Device deleted successfully', id };
     }
 }
