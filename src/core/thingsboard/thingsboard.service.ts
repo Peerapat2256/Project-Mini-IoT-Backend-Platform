@@ -152,4 +152,66 @@ export class ThingsboardService {
             `/api/plugins/telemetry/DEVICE/${tbDeviceId}/values/timeseries?${params.toString()}`,
         );
     }
+
+    async sendOneWayRpc(
+        tbDeviceId: string,
+        method: string,
+        params: unknown,
+        retryOn401 = true,
+    ): Promise<void> {
+        if (!this.token) {
+            await this.login();
+        }
+
+        try {
+            const response = await fetch(
+                `${this.baseUrl}/api/rpc/oneway/${tbDeviceId}`,
+                {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-Authorization': `Bearer ${this.token}`,
+                    },
+                    body: JSON.stringify({ method, params }),
+                    signal: AbortSignal.timeout(10000),
+                },
+            );
+
+            if (response.status === 401 && retryOn401) {
+                this.logger.warn('ThingsBoard token expired, refreshing token...');
+                this.token = null;
+                await this.login();
+                return this.sendOneWayRpc(tbDeviceId, method, params, false);
+            }
+
+            if (response.status === 404) {
+                throw new NotFoundException('Device not found in ThingsBoard');
+            }
+
+            // ถ้าบอร์ด ESP32 ปิดอยู่/ไม่ได้ต่อ MQTT ThingsBoard มักตอบ 408 หรือ 504
+            if (response.status === 408 || response.status === 504) {
+                throw new ServiceUnavailableException(
+                    'Device is offline or did not respond to RPC',
+                );
+            }
+
+            if (!response.ok) {
+                throw new BadGatewayException(
+                    `ThingsBoard RPC error (${response.status})`,
+                );
+            }
+        } catch (error) {
+            if (
+                error instanceof NotFoundException ||
+                error instanceof BadGatewayException ||
+                error instanceof ServiceUnavailableException
+            ) {
+                throw error;
+            }
+            this.logger.error(`ThingsBoard RPC failed: ${method}`, error);
+            throw new ServiceUnavailableException(
+                'Cannot connect to ThingsBoard server',
+            );
+        }
+    }
 }

@@ -15,6 +15,8 @@ import { CreateDeviceDto } from './dto/create-device.dto';
 import { UpdateDeviceDto } from './dto/update-device.dto';
 import { QueryDeviceDto } from './dto/query-device.dto';
 import { QueryTelemetryHistoryDto } from './dto/query-telemetry-history.dto';
+import { ControlLedDto } from './dto/control-led.dto';
+import { ControlCurtainDto } from './dto/control-curtain.dto';
 
 @ApiTags('Devices')
 @Controller('devices')
@@ -66,6 +68,23 @@ export class DevicesController {
         @Query() query: QueryTelemetryHistoryDto,
     ) {
         return this.devicesService.getTelemetryHistory(id, query);
+    }
+    @Post(':id/led')
+    @ApiOperation({ summary: 'Turn setLed1 or setLed2 ON/OFF via ThingsBoard RPC' })
+    controlLed(
+        @Param('id', ParseUUIDPipe) id: string,
+        @Body() controlLedDto: ControlLedDto,
+    ) {
+        return this.devicesService.controlLed(id, controlLedDto);
+    }
+
+    @Post(':id/curtain')
+    @ApiOperation({ summary: 'Set curtain servo angle (0-180) via ThingsBoard RPC' })
+    controlCurtain(
+        @Param('id', ParseUUIDPipe) id: string,
+        @Body() controlCurtainDto: ControlCurtainDto,
+    ) {
+        return this.devicesService.controlCurtain(id, controlCurtainDto);
     }
 
 }

@@ -12,6 +12,9 @@ import { QueryDeviceDto } from './dto/query-device.dto';
 import { ThingsboardModule } from '../../core/thingsboard/thingsboard.module';
 import { ThingsboardService } from '../../core/thingsboard/thingsboard.service';
 import { QueryTelemetryHistoryDto } from './dto/query-telemetry-history.dto';
+import { ControlCurtainDto } from './dto/control-curtain.dto';
+import { ControlLedDto } from './dto/control-led.dto';
+
 
 // import { QueryTelemetryHistoryDto } from './dto/query-telemetry-history.dto';
 
@@ -175,6 +178,52 @@ export class DevicesService {
             range: { startTs, endTs },
             telemetry,
             source: 'thingsboard',
+        };
+    }
+
+    async controlLed(id: string, dto: ControlLedDto) {
+        const device = await this.findOne(id);
+        if (!device.thingsboardDeviceId) {
+            throw new BadRequestException(
+                `Device "${device.deviceCode}" is not linked to a ThingsBoard device`,
+            );
+        }
+
+        const method = dto.setLed === 1 ? 'setLed1' : 'setLed2';
+        await this.thingsboardService.sendOneWayRpc(
+            device.thingsboardDeviceId,
+            method,
+            dto.state,
+        );
+
+        return {
+            deviceCode: device.deviceCode,
+            led: dto.setLed,
+            state: dto.state,
+            method,
+            status: 'sent',
+        };
+    }
+
+    async controlCurtain(id: string, dto: ControlCurtainDto) {
+        const device = await this.findOne(id);
+        if (!device.thingsboardDeviceId) {
+            throw new BadRequestException(
+                `Device "${device.deviceCode}" is not linked to a ThingsBoard device`,
+            );
+        }
+
+        await this.thingsboardService.sendOneWayRpc(
+            device.thingsboardDeviceId,
+            'setCurtain',
+            dto.angle,
+        );
+
+        return {
+            deviceCode: device.deviceCode,
+            angle: dto.angle,
+            method: 'setCurtain',
+            status: 'sent',
         };
     }
 
